@@ -102,8 +102,9 @@ class MatchControlWidget(
 
     def init_ui(self):
         """初始化 UI 控件的默认值和选项"""
-        self.resize(1310, 720)
-        self.setMinimumSize(1310, 720)
+        # 2027 阵地控制区独立成列，避免与姿态区重叠。
+        self.resize(1630, 720)
+        self.setMinimumSize(1630, 720)
 
         # 设置比赛类型选项 (索引0不使用，从1开始)
         self.comboBox_game_type.addItems([
@@ -162,7 +163,7 @@ class MatchControlWidget(
 
         # 设置HP默认值
         self.spinBox_hp_1.setMaximum(200)    # 英雄   近战优先1级上限血量200 ，远程优先1级上限血量150
-        self.spinBox_hp_2.setMaximum(250)  # 工程
+        self.spinBox_hp_2.setMaximum(0)  # 2027 0x0003 偏移 2 是保留位
         self.spinBox_hp_3.setMaximum(250)  # 步兵
         self.spinBox_hp_4.setMaximum(250)  # 步兵
         self.spinBox_hp_7.setMaximum(400)  # 哨兵
@@ -171,7 +172,8 @@ class MatchControlWidget(
 
         # 设置初始HP值
         self.spinBox_hp_1.setValue(200)
-        self.spinBox_hp_2.setValue(250)
+        self.spinBox_hp_2.setValue(0)
+        self.spinBox_hp_2.setEnabled(False)
         self.spinBox_hp_3.setValue(250)
         self.spinBox_hp_4.setValue(250)
         self.spinBox_hp_7.setValue(400)
@@ -196,14 +198,12 @@ class MatchControlWidget(
             self.spinBox_gold_coin = None
         if not hasattr(self, 'spinBox_ammo_fortress'):
             self.spinBox_ammo_fortress = None
-        if not hasattr(self, 'comboBox_robot_id'):
-            self.comboBox_robot_id = QtWidgets.QComboBox()
-        if self.comboBox_robot_id.count() == 0:
-            self.comboBox_robot_id.addItem("7 - 红方哨兵", 7)
-            self.comboBox_robot_id.addItem("107 - 蓝方哨兵", 107)
+        if not hasattr(self, 'spinBox_robot_id'):
+            self.spinBox_robot_id = QtWidgets.QSpinBox()
         self._setup_projectile_allowance_inputs()
         self._setup_sentry_info_inputs()
         self._setup_v2_game_hp_inputs()
+        self._setup_v27_control_inputs()
 
         if hasattr(self, "checkBox"):
             self.checkBox.setChecked(False)

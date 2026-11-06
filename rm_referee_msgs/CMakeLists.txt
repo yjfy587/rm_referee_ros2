@@ -19,4 +19,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   DEPENDENCIES std_msgs
 )
 
+# Keep the source files grouped by link, but install them at ROS's standard
+# interface paths so `ros2 interface show` can find the .msg/.srv definitions.
+install(FILES ${msg_files} DESTINATION share/${PROJECT_NAME}/msg)
+install(FILES ${srv_files} DESTINATION share/${PROJECT_NAME}/srv)
+
 ament_package()

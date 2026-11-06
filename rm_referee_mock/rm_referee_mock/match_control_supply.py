@@ -61,24 +61,16 @@ class MatchControlSupply:
         return self._manual_supply_zone_selected() or self.auto_supply_zone_detected
 
     def get_rfid_status_value(self):
-        rfid_status = 0
-        rfid_status_2 = 0
-
-        if hasattr(self, "checkBox_base_buff") and self.checkBox_base_buff.isChecked():
-            rfid_status |= 1 << 0
-        if hasattr(self, "comboBox_fortress_buff") and self.comboBox_fortress_buff.currentIndex() in (1, 3):
-            rfid_status |= 1 << 17
-        if hasattr(self, "comboBox_outpost_buff") and self.comboBox_outpost_buff.currentIndex() == 1:
-            rfid_status |= 1 << 18
-        if self.auto_supply_zone_detected or (hasattr(self, "checkBox_3") and self.checkBox_3.isChecked()):
-            rfid_status |= 1 << 19
-        if hasattr(self, "checkBox_2") and self.checkBox_2.isChecked():
-            rfid_status |= 1 << 20
-
-        return {
-            "rfid_status": rfid_status,
-            "rfid_status_2": rfid_status_2,
-        }
+        # 2027 0x0209: 补给区 bit0，R/B 堡垒 bit4/5，R/B 前哨 bit8/9。
+        red = self.spinBox_robot_id.value() < 100
+        value = 0
+        if self.auto_supply_zone_detected or self._manual_supply_zone_selected():
+            value |= 1 << 0
+        if self.comboBox_fortress_buff.currentIndex() in (1, 3):
+            value |= 1 << (4 if red else 5)
+        if self.comboBox_outpost_buff.currentIndex() == 1:
+            value |= 1 << (8 if red else 9)
+        return {"rfid_status": value, "rfid_status_2": 0}
 
     def _sync_gold_income(self, remain_seconds):
         if self.comboBox_game_stage.currentIndex() != self.MATCH_STAGE_INDEX or not self.spinBox_gold_coin:

@@ -1,2 +1,2 @@
 std_msgs/Header header
-uint8[30] data
+uint8[60] data

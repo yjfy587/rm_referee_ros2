@@ -62,8 +62,7 @@ class TfPublisher : public rclcpp::Node {
 
   void GroundRobotPositionCallback(const rm_referee_msgs::msg::GroundRobotPosition::SharedPtr msg) {
     const auto now = get_clock()->now();
-    PublishTF(now, "hero", msg->hero_x, msg->hero_y);
-    PublishTF(now, "engineer", msg->engineer_x, msg->engineer_y);
+    PublishTF(now, "heavyengineer", msg->heavyengineer_x, msg->heavyengineer_y);
     PublishTF(now, "standard_3", msg->standard_3_x, msg->standard_3_y);
     PublishTF(now, "standard_4", msg->standard_4_x, msg->standard_4_y);
   }

@@ -72,7 +72,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>1</string>
+     <string>1 重装</string>
     </property>
    </widget>
    <widget class="QSpinBox" name="spinBox_hp_2">
@@ -95,7 +95,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>2</string>
+     <string>2 保留</string>
     </property>
    </widget>
    <widget class="QLabel" name="label_5">
@@ -627,7 +627,14 @@
      </widget>
     </item>
     <item>
-     <widget class="QComboBox" name="comboBox_robot_id"/>
+     <widget class="QSpinBox" name="spinBox_robot_id">
+      <property name="maximum">
+       <number>200</number>
+      </property>
+      <property name="value">
+       <number>7</number>
+      </property>
+     </widget>
     </item>
    </layout>
   </widget>

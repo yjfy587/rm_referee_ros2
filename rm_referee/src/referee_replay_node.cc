@@ -164,8 +164,8 @@ void RefereeReplayNode::ReplayFile(const std::string& file_path, bool normal_lin
 
 bool RefereeReplayNode::FindGameProgressOffset(std::ifstream& file, uint8_t target_progress, std::streamoff& offset) {
   using Revision = rm::device::RefereeRevision;
-  using CmdId = rm::device::RefereeCmdId<Revision::kNewV200>;
-  rm::device::Referee<Revision::kNewV200> scanner;
+  using CmdId = rm::device::RefereeCmdId<Revision::kRm2027V100>;
+  rm::device::Referee<Revision::kRm2027V100> scanner;
   std::deque<std::streamoff> recent_origins;
   uint16_t progress_mask = 0;
   bool found = false;

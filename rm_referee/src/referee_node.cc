@@ -1,6 +1,8 @@
 
 #include "referee_node/referee_node.hpp"
 #include "referee_node/log_utils.hpp"
+#include <filesystem>
+#include <system_error>
 
 RefereeNode::RefereeNode(const rclcpp::NodeOptions &options) : RefereeNode("referee_node", options, true) {}
 
@@ -12,8 +14,8 @@ RefereeNode::RefereeNode(const std::string &node_name, const rclcpp::NodeOptions
   }
 
   // 为两个 Referee 对象注册回调函数
-  normal_referee_.AttachCallback([this](uint16_t cmd_id, uint8_t seq) { PublishMsg(cmd_id, normal_referee_.data()); });
-  vt_referee_.AttachCallback([this](uint16_t cmd_id, uint8_t seq) { PublishMsg(cmd_id, vt_referee_.data()); });
+  normal_referee_.AttachCallback([this](uint16_t cmd_id, uint8_t seq) { PublishMsg(cmd_id, normal_referee_.data(), normal_referee_.last_payload_length(), seq); });
+  vt_referee_.AttachCallback([this](uint16_t cmd_id, uint8_t seq) { PublishMsg(cmd_id, vt_referee_.data(), vt_referee_.last_payload_length(), seq); });
 
   if (!start_serial_io) {
     return;
@@ -128,8 +130,8 @@ void RefereeNode::FeedVtData(const std::string &data) {
     vt_referee_ << byte;
   }
   if (vt_referee_.loss_rate() > 10.f) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, text::Yellow("High loss rate on VT link! %.2f%%").c_str(),
-                         vt_referee_.loss_rate());
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
+                         text::Yellow("High loss rate on VT link! %.2f%%").c_str(), vt_referee_.loss_rate());
   }
 }
 
@@ -137,21 +139,16 @@ RefereeNode::~RefereeNode() {
   // 设置停止标志
   stop_threads_ = true;
 
-  // 关闭串口以中断阻塞的读操作
-  if (param_enable_normal_) {
-    normal_serial_->close();
-  }
-  if (param_enable_vt_) {
-    vt_serial_->close();
-  }
-
-  // 等待线程结束
+  // read() 最多等待 100ms，再检查 stop_threads_。先 join 后 close，
+  // 避免另一个线程还在使用串口对象时把它关闭。
   if (normal_serial_rx_thread_.joinable()) {
     normal_serial_rx_thread_.join();
   }
   if (vt_serial_rx_thread_.joinable()) {
     vt_serial_rx_thread_.join();
   }
+  if (normal_serial_) normal_serial_->close();
+  if (vt_serial_) vt_serial_->close();
 
   // 记录器会在析构时自动关闭文件
   if (normal_recorder_) {
@@ -220,21 +217,17 @@ void RefereeNode::SpawnPublishers() {
   radar_info_pub_ = create_publisher<rm_referee_msgs::msg::RadarInfo>(  //
       "/rm_referee/radar_info",                                         //
       rclcpp::SensorDataQoS());
-  custom_robot_data_pub_ = create_publisher<rm_referee_msgs::msg::CustomRobotData>(  //
-      "/rm_referee/custom_robot_data",                                               //
-      rclcpp::SensorDataQoS());
-  robot_custom_data_pub_ = create_publisher<rm_referee_msgs::msg::RobotCustomData>(  //
-      "/rm_referee/robot_custom_data",                                               //
-      rclcpp::SensorDataQoS());
   robot_custom_data_2_pub_ = create_publisher<rm_referee_msgs::msg::RobotCustomData2>(  //
       "/rm_referee/robot_custom_data_2",                                                //
       rclcpp::SensorDataQoS());
   custom_control_pub_ = create_publisher<rm_referee_msgs::msg::CustomControl>(  //
-      "/rm_referee/custom_control",                                             //
+      "/rm_referee/custom_control",                                               //
       rclcpp::SensorDataQoS());
   map_command_pub_ = create_publisher<rm_referee_msgs::msg::MapCommand>(  //
       "/rm_referee/map_command",                                          //
       rclcpp::SensorDataQoS());
+  robot_interaction_pub_ = create_publisher<rm_referee_msgs::msg::RobotInteraction>(
+      "/rm_referee/robot_interaction", rclcpp::SensorDataQoS());
   RCLCPP_INFO(get_logger(), "Publishers spawned");
 }
 
@@ -246,6 +239,15 @@ void RefereeNode::GetParameters() {
   param_vt_tty_device_ = declare_parameter("vt_tty_device", "/dev/ttyUSB0");
   param_record_raw_data_ = declare_parameter("record_raw_data", false);
   param_raw_data_path_ = declare_parameter("raw_data_path", "/tmp/rm_referee_data");
+  if (param_record_raw_data_) {
+    std::error_code error;
+    std::filesystem::create_directories(param_raw_data_path_, error);
+    if (error) {
+      RCLCPP_ERROR(get_logger(), "Cannot create raw data directory %s: %s",
+                   param_raw_data_path_.c_str(), error.message().c_str());
+      param_record_raw_data_ = false;
+    }
+  }
 }
 
 /**
@@ -268,7 +270,9 @@ void RefereeNode::SerialInit(std::string tty_device, std::unique_ptr<asio_serial
  * @param referee_data 裁判系统数据对象
  */
 template <rm::device::RefereeRevision revision>
-void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<revision> &referee_data) {
+void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<revision> &referee_data,
+                             size_t payload_length, uint8_t seq) {
+  std::lock_guard<std::mutex> lock(publish_mutex_);
   RCLCPP_DEBUG(get_logger(), "Received a packet with cmd_id: 0x%04x", cmd_id);
 
   switch (cmd_id) {
@@ -291,14 +295,21 @@ void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<
     case CmdEnum::kGameRobotHp: {
       game_robot_hp_msg_.header.stamp = get_clock()->now();
       game_robot_hp_msg_.ally_1_robot_hp = referee_data.game_robot_HP.ally_1_robot_HP;
-      game_robot_hp_msg_.ally_2_robot_hp = referee_data.game_robot_HP.ally_2_robot_HP;
+      game_robot_hp_msg_.reserved_robot_hp = referee_data.game_robot_HP.reserved_robot_HP;
       game_robot_hp_msg_.ally_3_robot_hp = referee_data.game_robot_HP.ally_3_robot_HP;
       game_robot_hp_msg_.ally_4_robot_hp = referee_data.game_robot_HP.ally_4_robot_HP;
       game_robot_hp_msg_.damage_difference = referee_data.game_robot_HP.damage_difference;
       game_robot_hp_msg_.ally_7_robot_hp = referee_data.game_robot_HP.ally_7_robot_HP;
-      game_robot_hp_msg_.ally_outpost_hp = referee_data.game_robot_HP.ally_outpost_HP;
+      game_robot_hp_msg_.outpost_r_hp = referee_data.game_robot_HP.outpost_R_HP;
       game_robot_hp_msg_.ally_base_hp = referee_data.game_robot_HP.ally_base_HP;
-      game_robot_hp_msg_.enemy_outpost_hp = referee_data.game_robot_HP.enemy_outpost_HP;
+      game_robot_hp_msg_.outpost_b_hp = referee_data.game_robot_HP.outpost_B_HP;
+      game_robot_hp_msg_.ally_control_degree = referee_data.game_robot_HP.ally_control_degree;
+      game_robot_hp_msg_.enemy_control_degree = referee_data.game_robot_HP.enemy_control_degree;
+      // R/B 是地理位置，不是固定 ally/enemy；robot_id 未知时不猜队色。
+      game_robot_hp_msg_.ally_outpost_hp = local_robot_id_ == 0 ? UINT16_MAX :
+          (local_robot_id_ < 100 ? referee_data.game_robot_HP.outpost_R_HP : referee_data.game_robot_HP.outpost_B_HP);
+      game_robot_hp_msg_.enemy_outpost_hp = local_robot_id_ == 0 ? UINT16_MAX :
+          (local_robot_id_ < 100 ? referee_data.game_robot_HP.outpost_B_HP : referee_data.game_robot_HP.outpost_R_HP);
       game_robot_hp_msg_.enemy_base_hp = referee_data.game_robot_HP.enemy_base_HP;
       game_robot_hp_pub_->publish(game_robot_hp_msg_);
       break;
@@ -306,6 +317,7 @@ void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<
     case CmdEnum::kEventData: {
       event_data_msg_.header.stamp = get_clock()->now();
       event_data_msg_.event_data = referee_data.event_data.event_data;
+      event_data_msg_.event_data_2 = referee_data.event_data.event_data_2;
       event_data_pub_->publish(event_data_msg_);
       break;
     }
@@ -326,7 +338,8 @@ void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<
     }
     case CmdEnum::kRobotStatus: {
       robot_status_msg_.header.stamp = get_clock()->now();
-      robot_status_msg_.robot_id = referee_data.robot_status.robot_id;
+      local_robot_id_ = referee_data.robot_status.robot_id;
+      robot_status_msg_.robot_id = local_robot_id_;
       robot_status_msg_.robot_level = referee_data.robot_status.robot_level;
       robot_status_msg_.current_hp = referee_data.robot_status.current_HP;
       robot_status_msg_.maximum_hp = referee_data.robot_status.maximum_HP;
@@ -366,7 +379,6 @@ void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<
       buff_msg_.defence_buff = referee_data.buff.defence_buff;
       buff_msg_.vulnerability_buff = referee_data.buff.vulnerability_buff;
       buff_msg_.attack_buff = referee_data.buff.attack_buff;
-      buff_msg_.remaining_energy = referee_data.buff.remaining_energy;
       buff_pub_->publish(buff_msg_);
       break;
     }
@@ -374,6 +386,9 @@ void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<
       hurt_data_msg_.header.stamp = get_clock()->now();
       hurt_data_msg_.armor_id = referee_data.hurt_data.armor_id;
       hurt_data_msg_.hp_deduction_reason = referee_data.hurt_data.HP_deduction_reason;
+      hurt_data_msg_.hit_sequence = referee_data.hurt_data.hit_sequence;
+      hurt_data_msg_.hit_position_x = referee_data.hurt_data.hit_position_x;
+      hurt_data_msg_.hit_position_y = referee_data.hurt_data.hit_position_y;
       hurt_data_pub_->publish(hurt_data_msg_);
       break;
     }
@@ -414,16 +429,16 @@ void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<
     }
     case CmdEnum::kGroundRobotPosition: {
       ground_robot_position_msg_.header.stamp = get_clock()->now();
-      ground_robot_position_msg_.hero_x = referee_data.ground_robot_position.hero_x;
-      ground_robot_position_msg_.hero_y = referee_data.ground_robot_position.hero_y;
-      ground_robot_position_msg_.engineer_x = referee_data.ground_robot_position.engineer_x;
-      ground_robot_position_msg_.engineer_y = referee_data.ground_robot_position.engineer_y;
+      ground_robot_position_msg_.heavyengineer_x = referee_data.ground_robot_position.heavyengineer_x;
+      ground_robot_position_msg_.heavyengineer_y = referee_data.ground_robot_position.heavyengineer_y;
+      ground_robot_position_msg_.reserved_1 = referee_data.ground_robot_position.reserved_1;
+      ground_robot_position_msg_.reserved_2 = referee_data.ground_robot_position.reserved_2;
       ground_robot_position_msg_.standard_3_x = referee_data.ground_robot_position.standard_3_x;
       ground_robot_position_msg_.standard_3_y = referee_data.ground_robot_position.standard_3_y;
       ground_robot_position_msg_.standard_4_x = referee_data.ground_robot_position.standard_4_x;
       ground_robot_position_msg_.standard_4_y = referee_data.ground_robot_position.standard_4_y;
-      ground_robot_position_msg_.reserved = referee_data.ground_robot_position.reserved;
-      ground_robot_position_msg_.reserved_2 = referee_data.ground_robot_position.reserved_2;
+      ground_robot_position_msg_.reserved_3 = referee_data.ground_robot_position.reserved_3;
+      ground_robot_position_msg_.reserved_4 = referee_data.ground_robot_position.reserved_4;
       ground_robot_position_pub_->publish(ground_robot_position_msg_);
       break;
     }
@@ -444,19 +459,11 @@ void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<
     case CmdEnum::kRadarInfo: {
       radar_info_msg_.header.stamp = get_clock()->now();
       radar_info_msg_.radar_info = referee_data.radar_info.radar_info;
+      radar_info_msg_.radar_info_2 = referee_data.radar_info.radar_info_2;
+      radar_info_msg_.fortify_center_x = referee_data.radar_info.fortify_center_x;
+      radar_info_msg_.fortify_center_y = referee_data.radar_info.fortify_center_y;
+      radar_info_msg_.fortify_radius = referee_data.radar_info.fortify_radius;
       radar_info_pub_->publish(radar_info_msg_);
-      break;
-    }
-    case CmdEnum::kCustomRobotData: {
-      custom_robot_data_msg_.header.stamp = get_clock()->now();
-      memcpy(&custom_robot_data_msg_.data, referee_data.custom_robot_data.data, 30);
-      custom_robot_data_pub_->publish(custom_robot_data_msg_);
-      break;
-    }
-    case CmdEnum::kRobotCustomData: {
-      robot_custom_data_msg_.header.stamp = get_clock()->now();
-      memcpy(&robot_custom_data_msg_.data, referee_data.robot_custom_data.data, 30);
-      robot_custom_data_pub_->publish(robot_custom_data_msg_);
       break;
     }
     case CmdEnum::kRobotCustomData2: {
@@ -467,8 +474,30 @@ void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<
     }
     case CmdEnum::kCustomControl: {
       custom_control_msg_.header.stamp = get_clock()->now();
-      memcpy(&custom_control_msg_.data, referee_data.custom_control.data, 30);
+      memcpy(&custom_control_msg_.data, referee_data.custom_control.data, 60);
       custom_control_pub_->publish(custom_control_msg_);
+      break;
+    }
+    case CmdEnum::kRobotInteraction: {
+      const auto &frame = referee_data.robot_interaction;
+      const bool sender_valid = (frame.sender_id >= 1 && frame.sender_id <= 9) ||
+                                (frame.sender_id >= 101 && frame.sender_id <= 109);
+      // 0x0200-0x02ff 才是机器人之间的自定义数据；图形类子命令不交给哨兵决策。
+      if (payload_length < 6 || payload_length > 118 ||
+          frame.data_cmd_id < rm::device::RefereeInteractionSubCmdId2027::kRobotDataFirst ||
+          frame.data_cmd_id > rm::device::RefereeInteractionSubCmdId2027::kRobotDataLast ||
+          local_robot_id_ == 0 || frame.receiver_id != local_robot_id_ ||
+          !sender_valid || (frame.sender_id < 100) != (local_robot_id_ < 100)) {
+        break;
+      }
+      rm_referee_msgs::msg::RobotInteraction message;
+      message.header.stamp = get_clock()->now();
+      message.data_cmd_id = frame.data_cmd_id;
+      message.sender_id = frame.sender_id;
+      message.receiver_id = frame.receiver_id;
+      message.seq = seq;
+      message.payload.assign(frame.user_data, frame.user_data + payload_length - 6);
+      robot_interaction_pub_->publish(message);
       break;
     }
     case CmdEnum::kMapCommand: {

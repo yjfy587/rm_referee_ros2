@@ -1,6 +1,10 @@
 #pragma once
 
 #include <boost/asio.hpp>
+#include <poll.h>
+#include <algorithm>
+#include <chrono>
+#include <thread>
 
 namespace asio_serial {
 
@@ -36,10 +40,20 @@ class Serial {
     result.resize(size);
 
     boost::system::error_code ec;
-    size_t bytes_read = boost::asio::read(serial_port_, boost::asio::buffer(result), ec);
+    // Linux serial/PTY: periodically return to the node so its stop flag is
+    // observed even when the referee is silent. Closing a descriptor in another
+    // thread does not reliably interrupt a synchronous read on Linux.
+    pollfd descriptor{serial_port_.native_handle(), POLLIN, 0};
+    const int ready = ::poll(&descriptor, 1, static_cast<int>(std::min(timeout_, 100U)));
+    if (ready <= 0 || !(descriptor.revents & POLLIN)) {
+      if (ready > 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      return {};
+    }
+    size_t bytes_read = serial_port_.read_some(boost::asio::buffer(result), ec);
 
     if (ec) {
       result.clear();
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
     } else {
       result.resize(bytes_read);
     }

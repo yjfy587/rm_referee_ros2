@@ -63,3 +63,10 @@ install(DIRECTORY launch
 )
 
 ament_auto_package()
+
+if(BUILD_TESTING)
+  enable_testing()
+  add_executable(referee_2027_protocol_test test/referee_2027_protocol_test.cpp)
+  target_link_libraries(referee_2027_protocol_test ${PROJECT_NAME}_third_party)
+  add_test(NAME referee_2027_protocol_test COMMAND referee_2027_protocol_test)
+endif()

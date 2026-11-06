@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+# 沿用调用终端的 DDS；未指定时保持项目过去使用的 Cyclone DDS。
+: "${RMW_IMPLEMENTATION:=rmw_cyclonedds_cpp}"
+export RMW_IMPLEMENTATION
 print_usage() {
   cat <<'EOF'
 Usage:

@@ -198,7 +198,7 @@ class MatchControlUi:
     def _setup_posture_inputs(self):
         self.groupBox_posture = QtWidgets.QGroupBox(self)
         self.groupBox_posture.setObjectName("groupBox_posture")
-        self.groupBox_posture.setTitle("V2.0.0 哨兵姿态")
+        self.groupBox_posture.setTitle("2027 哨兵姿态")
         self.groupBox_posture.setGeometry(1020, 20, 280, 465)
         posture_layout = QtWidgets.QFormLayout(self.groupBox_posture)
 
@@ -257,7 +257,7 @@ class MatchControlUi:
     def _setup_v2_game_hp_inputs(self):
         self.groupBox_v2_game_hp = QtWidgets.QGroupBox(self)
         self.groupBox_v2_game_hp.setObjectName("groupBox_v2_game_hp")
-        self.groupBox_v2_game_hp.setTitle("V2.0.0 对局血量")
+        self.groupBox_v2_game_hp.setTitle("2027 对局血量")
         self.groupBox_v2_game_hp.setGeometry(780, 360, 230, 345)
         layout = QtWidgets.QFormLayout(self.groupBox_v2_game_hp)
 
@@ -294,6 +294,95 @@ class MatchControlUi:
         self.pushButton_reset_enemy_hp.clicked.connect(self._reset_enemy_hp)
         self.pushButton_heat_shot.clicked.connect(self._simulate_heat_shot)
         self.pushButton_hurt_burst.clicked.connect(self._start_hurt_burst)
+
+    def _setup_v27_control_inputs(self):
+        group = QtWidgets.QGroupBox("2027 阵地与控制度（本机视角）", self)
+        group.setObjectName("groupBox_v27_control")
+        self.groupBox_v27_control = group
+        group.setGeometry(1310, 20, 310, 685)
+        layout = QtWidgets.QFormLayout(group)
+        hint = QtWidgets.QLabel("先设 Robot ID；0=完全，1=临时，2=未控制。\nTopic prefix 须为 /rm_referee。", group)
+        hint.setWordWrap(True)
+        layout.addRow(hint)
+        labels = ["己方完全控制", "己方临时控制", "己方未控制"]
+        for attr, caption, default in (
+            ("comboBox_r_outpost_control", "R 前哨阵地", 0),
+            ("comboBox_b_outpost_control", "B 前哨阵地", 2),
+            ("comboBox_r_base_control", "R 基地阵地", 0),
+            ("comboBox_b_base_control", "B 基地阵地", 2),
+        ):
+            combo = QtWidgets.QComboBox(group)
+            combo.addItems(labels)
+            combo.setCurrentIndex(default)
+            setattr(self, attr, combo)
+            layout.addRow(caption, combo)
+            combo.currentIndexChanged.connect(self._update_v27_control_summary)
+        for attr, caption in (
+            ("comboBox_opponent_fortress_gain", "对侧堡垒增益"),
+            ("comboBox_opponent_outpost_gain", "对侧前哨增益"),
+        ):
+            combo = QtWidgets.QComboBox(group)
+            combo.addItems(["未激活", "己方激活", "对方激活", "双方激活", "未下发"])
+            combo.setCurrentIndex(4)
+            setattr(self, attr, combo)
+            layout.addRow(caption, combo)
+        for attr, caption in (
+            ("spinBox_ally_control_degree", "己方累计控制度"),
+            ("spinBox_enemy_control_degree", "对方累计控制度"),
+        ):
+            box = QtWidgets.QSpinBox(group)
+            box.setRange(0, 65535)
+            setattr(self, attr, box)
+            layout.addRow(caption, box)
+
+        self.label_v27_control_summary = QtWidgets.QLabel(group)
+        self.label_v27_control_summary.setObjectName("label_v27_control_summary")
+        self.label_v27_control_summary.setWordWrap(True)
+        self.label_v27_control_summary.setStyleSheet("color: #145a32; font-weight: bold;")
+        layout.addRow(self.label_v27_control_summary)
+
+        for name, caption, own, enemy in (
+            ("opening", "场景：己前哨完全/敌前哨未控制", 0, 2),
+            ("own_lost", "场景：己前哨失控→回防", 2, 2),
+            ("enemy_temporary", "场景：敌前哨临时控制→固守", 0, 1),
+            ("enemy_full", "场景：敌前哨完全控制→支援", 0, 0),
+            ("both_swapped", "场景：双前哨互换→先回防", 2, 0),
+        ):
+            button = QtWidgets.QPushButton(caption, group)
+            button.setObjectName(f"pushButton_v27_{name}")
+            setattr(self, f"pushButton_v27_{name}", button)
+            button.clicked.connect(
+                lambda _checked=False, own_status=own, enemy_status=enemy:
+                self._set_v27_control_scenario(own_status, enemy_status))
+            layout.addRow(button)
+
+        self.spinBox_robot_id.valueChanged.connect(self._update_v27_control_summary)
+        self._update_v27_control_summary()
+
+    def _set_v27_control_scenario(self, own_status, enemy_status):
+        """按钮设置的是本机视角；R/B 字段仍按场地位置编码。"""
+        if self.spinBox_robot_id.value() < 100:
+            own_combo = self.comboBox_r_outpost_control
+            enemy_combo = self.comboBox_b_outpost_control
+        else:
+            own_combo = self.comboBox_b_outpost_control
+            enemy_combo = self.comboBox_r_outpost_control
+        own_combo.setCurrentIndex(own_status)
+        enemy_combo.setCurrentIndex(enemy_status)
+        self._update_v27_control_summary()
+
+    def _update_v27_control_summary(self, *_args):
+        if not hasattr(self, "label_v27_control_summary"):
+            return
+        red = self.spinBox_robot_id.value() < 100
+        own = (self.comboBox_r_outpost_control if red else self.comboBox_b_outpost_control).currentIndex()
+        enemy = (self.comboBox_b_outpost_control if red else self.comboBox_r_outpost_control).currentIndex()
+        task = ("回防" if own == 2 else
+                "前推" if enemy == 2 else
+                "固守前沿" if enemy == 1 else "高地支援")
+        self.label_v27_control_summary.setText(
+            f"本机{'红' if red else '蓝'}方 | 己前哨={own} | 敌前哨={enemy}\n"
+            f"预计任务：{task}（仅 2027 实验分支启用且≤330 秒）")
 
     def _create_posture_time_spinbox(self, maximum, value):
         spinbox = QtWidgets.QSpinBox(self.groupBox_posture)

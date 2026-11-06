@@ -15,12 +15,12 @@ from ament_index_python.packages import get_package_share_directory
 
 PACKAGE_SHARE = get_package_share_directory("rm_referee_mock")
 
-# Referee-system official field coordinates, matching GroundRobotPosition:
-# origin at the lower-left corner of the map, +X right, +Y up.
-FIELD_MIN_X = 0.0
-FIELD_MAX_X = 28.0
-FIELD_MIN_Y = 0.0
-FIELD_MAX_Y = 15.0
+# Navigation map coordinates used by the sentry can be slightly negative around
+# the allied supply area, so keep a bit of margin outside the nominal field.
+FIELD_MIN_X = -2.0
+FIELD_MAX_X = 8.0
+FIELD_MIN_Y = -8.0
+FIELD_MAX_Y = 7.0
 FIELD_WIDTH = FIELD_MAX_X - FIELD_MIN_X
 FIELD_HEIGHT = FIELD_MAX_Y - FIELD_MIN_Y
 
@@ -30,8 +30,8 @@ class MapWidget(QWidget):
 
     # Robot IDs
     ROBOTS = {
-        'hero': {'id': 1, 'name': '英雄', 'color': QColor(255, 0, 0)},
-        'engineer': {'id': 2, 'name': '工程', 'color': QColor(255, 100, 0)},
+        'hero': {'id': 1, 'name': '重装', 'color': QColor(255, 0, 0)},
+        'engineer': {'id': 2, 'name': '保留', 'color': QColor(255, 100, 0)},
         'standard_3': {'id': 3, 'name': '步兵3', 'color': QColor(255, 200, 0)},
         'standard_4': {'id': 4, 'name': '步兵4', 'color': QColor(0, 255, 0)},
         'sentry': {'id': 7, 'name': '哨兵', 'color': QColor(0, 200, 255)},
@@ -40,7 +40,6 @@ class MapWidget(QWidget):
     def __init__(self, map_image_path):
         super().__init__()
         self.map_pixmap = QPixmap(map_image_path)
-        self.sentry_id = 7
 
         # Initialize robot positions (in field coordinates)
         self.robot_positions = {
@@ -82,14 +81,14 @@ class MapWidget(QWidget):
 
     def field_to_widget(self, field_x, field_y):
         """Convert field coordinates to widget pixel coordinates
-        Field: (0, 0) at bottom-left, (28, 15) at top-right
+        Field: (0, 0) at bottom-left, (10, 35) at top-right
         Widget: (0, 0) at top-left
         """
         map_rect = self._scaled_rect
 
         # Map field coordinates to map rectangle coordinates
-        # x: 0 -> map_rect.left, 28 -> map_rect.right
-        # y: 0 -> map_rect.bottom, 15 -> map_rect.top (flip y-axis)
+        # x: 0 -> map_rect.left, 10 -> map_rect.right
+        # y: 0 -> map_rect.bottom, 35 -> map_rect.top (flip y-axis)
         widget_x = map_rect.left() + ((field_x - FIELD_MIN_X) / FIELD_WIDTH) * map_rect.width()
         widget_y = map_rect.bottom() - ((field_y - FIELD_MIN_Y) / FIELD_HEIGHT) * map_rect.height()
 
@@ -203,8 +202,7 @@ class MapWidget(QWidget):
             font = QFont("Arial", 10, QFont.Bold)
             painter.setFont(font)
 
-            robot_id = self.sentry_id if robot_key == 'sentry' else robot_info['id']
-            text = f"{robot_id}"
+            text = f"{robot_info['id']}"
             text_rect = QRect(widget_x - 20, widget_y + radius + 2, 40, 20)
 
             # Draw text outline (white)
@@ -293,12 +291,6 @@ class MapWidget(QWidget):
         """Get all robot positions in field coordinates"""
         return self.robot_positions.copy()
 
-    def set_sentry_id(self, sentry_id):
-        """Set the displayed sentry ID for the selected alliance."""
-        if sentry_id in (7, 107):
-            self.sentry_id = sentry_id
-            self.update()
-
 
 class FakeLocationWidget(QWidget):
     """Widget for fake location data publishing"""
@@ -317,7 +309,7 @@ class FakeLocationWidget(QWidget):
         settings_group = QGroupBox("发布设置")
         settings_layout = QFormLayout()
 
-        self.topic_prefix_edit = ConfirmedLineEdit("/rm_referee")
+        self.topic_prefix_edit = ConfirmedLineEdit("/rm_referee/mock")
         self.topic_prefix_edit.setPlaceholderText("输入话题前缀")
         settings_layout.addRow("话题前缀:", self.topic_prefix_edit)
 
@@ -327,16 +319,13 @@ class FakeLocationWidget(QWidget):
 
         self.current_robot_combo = QComboBox()
         self.current_robot_combo.addItems([
-            "1 - 英雄",
-            "2 - 工程",
+            "1 - 重装",
+            "2 - 保留",
             "3 - 步兵3",
             "4 - 步兵4",
-            "7 - 红方哨兵",
-            "107 - 蓝方哨兵"
+            "7 - 哨兵"
         ])
         self.current_robot_combo.setCurrentIndex(4)
-        self.current_robot_combo.currentIndexChanged.connect(
-            self._on_current_robot_changed)
         settings_layout.addRow("当前机器人:", self.current_robot_combo)
 
         self.noise_scale_spinbox = QDoubleSpinBox()
@@ -376,8 +365,8 @@ class FakeLocationWidget(QWidget):
         # Create spinboxes for each robot
         self.robot_spinboxes = {}
         robot_info = [
-            ('hero', '1 - 英雄'),
-            ('engineer', '2 - 工程'),
+            ('hero', '1 - 重装'),
+            ('engineer', '2 - 保留'),
             ('standard_3', '3 - 步兵3'),
             ('standard_4', '4 - 步兵4'),
             ('sentry', '7 - 哨兵')
@@ -479,11 +468,6 @@ class FakeLocationWidget(QWidget):
         self.map_widget.robot_positions[robot_key]['angle'] = value
         self.map_widget.update()
 
-    def _on_current_robot_changed(self, _index):
-        """Update the sentry marker ID when switching simulated alliance."""
-        if self.get_current_robot_key() == 'sentry':
-            self.map_widget.set_sentry_id(self.get_current_robot_id())
-
     def get_topic_prefix(self):
         """Get the topic prefix"""
         return self.topic_prefix_edit.text()
@@ -502,15 +486,8 @@ class FakeLocationWidget(QWidget):
     def get_current_robot_key(self):
         """Get the key of currently selected robot"""
         index = self.current_robot_combo.currentIndex()
-        robot_keys = [
-            'hero', 'engineer', 'standard_3', 'standard_4', 'sentry', 'sentry']
+        robot_keys = ['hero', 'engineer', 'standard_3', 'standard_4', 'sentry']
         return robot_keys[index]
-
-    def get_current_robot_id(self):
-        """Get the official referee-system ID of the selected robot."""
-        index = self.current_robot_combo.currentIndex()
-        robot_ids = [1, 2, 3, 4, 7, 107]
-        return robot_ids[index]
 
     def get_robot_pos_data(self):
         """Get RobotPos data (single robot position, typically for the current robot)

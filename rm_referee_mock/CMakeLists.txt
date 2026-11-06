@@ -36,6 +36,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_match_rules test/test_match_rules.py
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
   )
+  ament_add_pytest_test(test_protocol_2027 test/test_protocol_2027.py
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+  )
 endif()
 
 ament_package()

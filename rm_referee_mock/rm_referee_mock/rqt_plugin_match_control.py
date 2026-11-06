@@ -19,7 +19,8 @@ from rm_referee_msgs.msg import (
     PowerHeatData,
     HurtData,
     RobotPos,
-    SentryInfo 
+    SentryInfo,
+    RobotInteraction,
 )
 
 try:
@@ -40,6 +41,7 @@ except ImportError:
     Tx = None
 
 from rm_referee_mock.match_control_widget import MatchControlWidget
+from rm_referee_mock.protocol.frame_2027 import parse_interaction_frame
 from rm_referee_mock.publisher_pool import PublisherPool
 from rm_referee_mock.protocol import (
     decode_sentry_command,
@@ -173,66 +175,48 @@ class MatchControlPlugin(Plugin):
         return truncate_sentry_command(parsed_cmd, current)
 
     def _handle_sentry_cmd(self, request, response):
-        """
-        处理收到的 Service 请求 (解析 C++ 发来的原始协议包)
-        协议包结构: Header(5) + CmdID(2) + [SubHeader(6) + Content(4)] + CRC16(2) = 19 bytes
-        关键数据在 Content (4 bytes)，位于 offset 13 (5+2+6)
-        """
-        raw_data = request.data
-        data_len = len(raw_data)
-
-        # [调试] 收到原始数据，证明 Service 链路是通的
-        self._node.get_logger().info(f"[Service-Rx] 收到请求, 长度: {data_len} 字节")
-        
-        # 简单校验长度 (至少要有19字节)
-        if data_len < 19:
-            self._node.get_logger().warn(f"[Service-Error] 数据包长度不足! 收到: {data_len}, 期望: >=19")
-            response.ok = False
-            return response
-
+        """Mock 只确认本机接受帧；目标机器人是否收到要看目标端话题。"""
+        response.header.stamp = self._node.get_clock().now().to_msg()
+        response.header.frame_id = "referee_mock"
+        response.ok = False
         try:
-            cmd_id = int.from_bytes(bytes(raw_data[5:7]), byteorder="little", signed=False)
-            data_cmd_id = int.from_bytes(bytes(raw_data[7:9]), byteorder="little", signed=False)
-            if cmd_id != 0x0301 or data_cmd_id != 0x0120:
-                self._node.get_logger().warn(
-                    f"[Service-Ignore] 非哨兵 0x0120 指令, cmd_id=0x{cmd_id:04X}, data_cmd_id=0x{data_cmd_id:04X}"
-                )
-                response.header.stamp = self._node.get_clock().now().to_msg()
-                response.header.frame_id = "referee_mock"
-                response.ok = False
-                return response
-
-            sentry_cmd = int.from_bytes(bytes(raw_data[13:17]), byteorder="little", signed=False)
-            parsed_cmd = decode_sentry_command(sentry_cmd)
-
-            self._node.get_logger().info(
-                "[Service-Parse] 解析成功 -> "
-                f"free_revive={parsed_cmd['confirm_free_revive']}, "
-                f"buy_revive={parsed_cmd['confirm_buy_revive']}, "
-                f"ammo_target={parsed_cmd['exchange_projectile']}, "
-                f"remote_ammo_req={parsed_cmd['remote_projectile_exchange_count']}, "
-                f"remote_hp_req={parsed_cmd['remote_hp_exchange_count']}, "
-                f"posture={parsed_cmd['posture']}, "
-                f"activate={parsed_cmd['activate_rune']}"
-            )
-
-            processed_cmd, truncate_reason = self._truncate_sentry_cmd_for_protocol(parsed_cmd)
-            if truncate_reason:
-                self._node.get_logger().warn(
-                    f"[Protocol-Truncate] {truncate_reason}；仅处理该字段前面的低位指令"
-                )
-
-            self.signals.update_sentry_signal.emit(processed_cmd)
-            
-            response.header.stamp = self._node.get_clock().now().to_msg()
-            response.header.frame_id = "referee_mock"
-
-            response.ok = True 
-
-        except Exception as e:
-            self._node.get_logger().error(f"[Service-Exception] 解析或处理错误: {str(e)}")
-            response.ok = False
-
+            frame = parse_interaction_frame(request.data)
+            sub_id = frame["data_cmd_id"]
+            sender = frame["sender_id"]
+            receiver = frame["receiver_id"]
+            if sender != self._widget.spinBox_robot_id.value():
+                raise ValueError("sender_id does not match mock robot_id")
+            if sub_id == 0x0120:
+                if receiver != 0x8080 or len(frame["payload"]) != 4:
+                    raise ValueError("0x0120 receiver or payload length invalid")
+                sentry_cmd = int.from_bytes(frame["payload"], "little")
+                parsed_cmd = decode_sentry_command(sentry_cmd)
+                processed_cmd, truncate_reason = self._truncate_sentry_cmd_for_protocol(parsed_cmd)
+                if truncate_reason:
+                    self._node.get_logger().warn(f"[Protocol-Truncate] {truncate_reason}")
+                self.signals.update_sentry_signal.emit(processed_cmd)
+                response.ok = True
+            elif 0x0200 <= sub_id <= 0x02ff:
+                same_team = (1 <= sender <= 9 and 1 <= receiver <= 9) or (
+                    101 <= sender <= 109 and 101 <= receiver <= 109)
+                if not same_team or len(frame["payload"]) > 112:
+                    raise ValueError("robot interaction team or size invalid")
+                msg = RobotInteraction()
+                msg.header.stamp = response.header.stamp
+                msg.data_cmd_id = sub_id
+                msg.sender_id = sender
+                msg.receiver_id = receiver
+                msg.seq = frame["seq"]
+                msg.payload = list(frame["payload"])
+                self._publisher_pool.publish(
+                    "/rm_referee/mock/robot_interaction_tx", RobotInteraction, msg)
+                response.ok = True
+            else:
+                raise ValueError(f"unsupported data_cmd_id 0x{sub_id:04x}")
+        except ValueError as exc:
+            self._node.get_logger().warn(f"[Service-Reject] {exc}")
+        except Exception as exc:
+            self._node.get_logger().error(f"[Service-Exception] {exc}")
         return response
 
     def _ui_update_callback(self, sentry_cmd):
@@ -331,13 +315,18 @@ class MatchControlPlugin(Plugin):
         robot_hp_msg = GameRobotHP()
         robot_hp_msg.header.stamp = current_time_msg
         robot_hp_msg.header.frame_id = "referee_system"
-        robot_hp_msg.ally_1_robot_hp = int(status["robot_hp"]["hero"])
-        robot_hp_msg.ally_2_robot_hp = int(status["robot_hp"]["engineer"])
+        robot_hp_msg.ally_1_robot_hp = int(status["robot_hp"]["heavyengineer"])
+        robot_hp_msg.reserved_robot_hp = 0
         robot_hp_msg.ally_3_robot_hp = int(status["robot_hp"]["infantry_3"])
         robot_hp_msg.ally_4_robot_hp = int(status["robot_hp"]["infantry_4"])
         robot_hp_msg.damage_difference = int(status["robot_hp"]["damage_difference"])
         robot_hp_msg.ally_7_robot_hp = int(status["robot_hp"]["sentry"])
         robot_hp_msg.ally_outpost_hp = int(status["robot_hp"]["ally_outpost"])
+        red = status["robot_status"]["id"] < 100
+        robot_hp_msg.outpost_r_hp = int(status["robot_hp"]["ally_outpost" if red else "enemy_outpost"])
+        robot_hp_msg.outpost_b_hp = int(status["robot_hp"]["enemy_outpost" if red else "ally_outpost"])
+        robot_hp_msg.ally_control_degree = int(status["robot_hp"]["ally_control_degree"])
+        robot_hp_msg.enemy_control_degree = int(status["robot_hp"]["enemy_control_degree"])
         robot_hp_msg.ally_base_hp = int(status["robot_hp"]["ally_base"])
         robot_hp_msg.enemy_outpost_hp = int(status["robot_hp"]["enemy_outpost"])
         robot_hp_msg.enemy_base_hp = int(status["robot_hp"]["enemy_base"])
@@ -349,7 +338,8 @@ class MatchControlPlugin(Plugin):
         event_msg = EventData()
         event_msg.header.stamp = current_time_msg
         event_msg.header.frame_id = "referee_system"
-        event_msg.event_data = int(status["event_data"]) 
+        event_msg.event_data = int(status["event_data"])
+        event_msg.event_data_2 = int(status["event_data_2"])
         self._publisher_pool.publish(
             f"{topic_prefix}/event_data", EventData, event_msg)
 

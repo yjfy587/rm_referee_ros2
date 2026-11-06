@@ -2,11 +2,10 @@
 #pragma once
 
 #include <rclcpp/rclcpp.hpp>
+#include <mutex>
 
 #include <librm.hpp>
 
-#include <rm_referee_msgs/msg/custom_robot_data.hpp>
-#include <rm_referee_msgs/msg/robot_custom_data.hpp>
 #include <rm_referee_msgs/msg/robot_custom_data2.hpp>
 #include <rm_referee_msgs/msg/custom_control.hpp>
 #include <rm_referee_msgs/msg/buff.hpp>
@@ -26,6 +25,7 @@
 #include <rm_referee_msgs/msg/rfid_status.hpp>
 #include <rm_referee_msgs/msg/robot_pos.hpp>
 #include <rm_referee_msgs/msg/robot_status.hpp>
+#include <rm_referee_msgs/msg/robot_interaction.hpp>
 #include <rm_referee_msgs/msg/sentry_info.hpp>
 #include <rm_referee_msgs/msg/shoot_data.hpp>
 #include <rm_referee_msgs/msg/map_command.hpp>
@@ -51,7 +51,8 @@ class RefereeNode : public rclcpp::Node {
   void GetParameters();
   void SerialInit(std::string tty_device, std::unique_ptr<asio_serial::Serial>& serial, size_t baudrate = 115200);
   template <rm::device::RefereeRevision revision>
-  void PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<revision>& referee_data);
+  void PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<revision>& referee_data,
+                  size_t payload_length, uint8_t seq);
 
  private:
   /** <Normal members> **/
@@ -81,8 +82,10 @@ class RefereeNode : public rclcpp::Node {
   std::unique_ptr<referee_node::ByteStreamRecorder> vt_recorder_;
   /** </Raw Data Recording> **/
   /** <Decoders> **/
-  rm::device::Referee<rm::device::RefereeRevision::kNewV200> normal_referee_;
-  rm::device::Referee<rm::device::RefereeRevision::kNewV200> vt_referee_;
+  rm::device::Referee<rm::device::RefereeRevision::kRm2027V100> normal_referee_;
+  rm::device::Referee<rm::device::RefereeRevision::kRm2027V100> vt_referee_;
+  uint8_t local_robot_id_{0};  // 0x0201 收到之前未知
+  std::mutex publish_mutex_;  // 常规链路与图传链路的回调可能并发
   /** </Decoders> **/
 
  private:
@@ -106,11 +109,10 @@ class RefereeNode : public rclcpp::Node {
   rclcpp::Publisher<rm_referee_msgs::msg::RadarMarkData>::SharedPtr radar_mark_data_pub_{nullptr};
   rclcpp::Publisher<rm_referee_msgs::msg::SentryInfo>::SharedPtr sentry_info_pub_{nullptr};
   rclcpp::Publisher<rm_referee_msgs::msg::RadarInfo>::SharedPtr radar_info_pub_{nullptr};
-  rclcpp::Publisher<rm_referee_msgs::msg::CustomRobotData>::SharedPtr custom_robot_data_pub_{nullptr};
-  rclcpp::Publisher<rm_referee_msgs::msg::RobotCustomData>::SharedPtr robot_custom_data_pub_{nullptr};
   rclcpp::Publisher<rm_referee_msgs::msg::RobotCustomData2>::SharedPtr robot_custom_data_2_pub_{nullptr};
   rclcpp::Publisher<rm_referee_msgs::msg::CustomControl>::SharedPtr custom_control_pub_{nullptr};
   rclcpp::Publisher<rm_referee_msgs::msg::MapCommand>::SharedPtr map_command_pub_{nullptr};
+  rclcpp::Publisher<rm_referee_msgs::msg::RobotInteraction>::SharedPtr robot_interaction_pub_{nullptr};
   /** </Publishers> **/
 
   /** <msgs> **/
@@ -133,8 +135,6 @@ class RefereeNode : public rclcpp::Node {
   rm_referee_msgs::msg::RadarMarkData radar_mark_data_msg_{};
   rm_referee_msgs::msg::SentryInfo sentry_info_msg_{};
   rm_referee_msgs::msg::RadarInfo radar_info_msg_{};
-  rm_referee_msgs::msg::CustomRobotData custom_robot_data_msg_{};
-  rm_referee_msgs::msg::RobotCustomData robot_custom_data_msg_{};
   rm_referee_msgs::msg::RobotCustomData2 robot_custom_data_2_msg_{};
   rm_referee_msgs::msg::CustomControl custom_control_msg_{};
   rm_referee_msgs::msg::MapCommand map_command_msg_{};

@@ -1,42 +1,45 @@
 class MatchControlStatus:
+    def _is_red_side(self):
+        return self.spinBox_robot_id.value() < 100
+
     def get_event_data_value(self):
-        def map_rune_status(ui_index):
-            if ui_index == 0:
-                return 0
-            if ui_index == 1:
-                return 2
-            if ui_index == 2:
-                return 1
-            return 0
+        """2027 0x0101 第一个 uint32；R/B 是场地位置，不随队色交换。"""
+        def rune_status(index):
+            return (0, 2, 1)[min(index, 2)]
 
-        event_val = 0
-        auto_supply = (
-            self.auto_supply_zone_detected
-            and self.comboBox_game_stage.currentIndex() == self.MATCH_STAGE_INDEX
-        )
+        red = self._is_red_side()
+        value = int(self.checkBox_2.isChecked() or self.auto_supply_zone_detected)
+        value |= rune_status(self.comboBox_small_rune.currentIndex()) << 1
+        value |= rune_status(self.comboBox_big_rune.currentIndex()) << 3
+        # 另一侧可设为 4=未下发，也可在抢占后测试实际增益状态。
+        own_fortress = self.comboBox_fortress_buff.currentIndex() & 7
+        own_outpost = self.comboBox_outpost_buff.currentIndex() & 7
+        other_fortress = self.comboBox_opponent_fortress_gain.currentIndex() & 7
+        other_outpost = self.comboBox_opponent_outpost_gain.currentIndex() & 7
+        value |= (own_fortress if red else other_fortress) << 5
+        value |= (other_fortress if red else own_fortress) << 8
+        value |= int(self.checkBox_base_buff.isChecked()) << (11 if red else 14)
+        value |= (self.comboBox_central_highland.currentIndex() & 3) << (18 if red else 20)
+        value |= (own_outpost if red else other_outpost) << 22
+        value |= (other_outpost if red else own_outpost) << 25
+        value |= (self.comboBox_r_outpost_control.currentIndex() & 3) << 28
+        value |= (self.comboBox_b_outpost_control.currentIndex() & 3) << 30
+        return value
 
-        event_val |= int(self.checkBox_2.isChecked() or auto_supply) << 0
+    def get_event_data_2_value(self):
+        """2027 0x0101 第二个 uint32：基地阵地、飞镖、RMUL 控制区。"""
+        value = self.comboBox_r_base_control.currentIndex() & 3
+        value |= (self.comboBox_b_base_control.currentIndex() & 3) << 2
+        dart_time = min(420, max(0, self._parse_time_to_seconds(
+            self.lineEdit_dart_time.get_confirmed_text())))
+        value |= (dart_time & 0x1ff) << 4
+        target = self.comboBox_dart_target.currentIndex()
+        if target == 1 and not self._is_red_side():
+            target = 6  # B 前哨站
+        value |= (target & 7) << 13
         if self._is_rmul_game_type():
-            event_val |= int(self.checkBox_3.isChecked() or auto_supply) << 2
-
-        event_val |= (map_rune_status(self.comboBox_small_rune.currentIndex()) & 0x03) << 3
-        event_val |= (map_rune_status(self.comboBox_big_rune.currentIndex()) & 0x03) << 5
-        event_val |= (self.comboBox_central_highland.currentIndex() & 0x03) << 7
-        event_val |= int(self.checkBox_4.isChecked()) << 9
-
-        dart_hit_time = min(
-            420,
-            max(0, self._parse_time_to_seconds(self.lineEdit_dart_time.get_confirmed_text())))
-        event_val |= (dart_hit_time & 0x01FF) << 11
-        event_val |= (self.comboBox_dart_target.currentIndex() & 0x07) << 20
-
-        if self._is_rmul_game_type():
-            event_val |= (self.comboBox_central_buff.currentIndex() & 0x03) << 23
-        event_val |= (self.comboBox_fortress_buff.currentIndex() & 0x03) << 25
-        event_val |= (self.comboBox_outpost_buff.currentIndex() & 0x03) << 27
-        event_val |= int(self.checkBox_base_buff.isChecked()) << 29
-
-        return event_val
+            value |= (self.comboBox_central_buff.currentIndex() & 3) << 26
+        return value
 
     def get_game_status(self):
         self._sync_resurrection_state()
@@ -46,8 +49,8 @@ class MatchControlStatus:
             "game_progress": self.comboBox_game_stage.currentIndex(),
             "stage_remain_time": self._get_stage_remain_time(),
             "robot_hp": {
-                "hero": self.spinBox_hp_1.value(),
-                "engineer": self.spinBox_hp_2.value(),
+                "heavyengineer": self.spinBox_hp_1.value(),
+                "reserved_robot": 0,
                 "infantry_3": self.spinBox_hp_3.value(),
                 "infantry_4": self.spinBox_hp_4.value(),
                 "sentry": self.spinBox_hp_7.value(),
@@ -56,9 +59,11 @@ class MatchControlStatus:
                 "damage_difference": self.spinBox_damage_difference.value(),
                 "enemy_outpost": self.spinBox_enemy_outpost_hp.value(),
                 "enemy_base": self.spinBox_enemy_base_hp.value(),
+                "ally_control_degree": self.spinBox_ally_control_degree.value(),
+                "enemy_control_degree": self.spinBox_enemy_control_degree.value(),
             },
             "robot_status": {
-                "id": int(self.comboBox_robot_id.currentData()),
+                "id": self.spinBox_robot_id.value(),
                 "current_hp": self.spinBox_hp_7.value(),
                 "max_hp": self.spinBox_hp_7.maximum(),
                 "ammo": self.spinBox_ammo.value(),
@@ -73,6 +78,7 @@ class MatchControlStatus:
                 if self.spinBox_ammo_fortress else 0,
             },
             "event_data": self.get_event_data_value(),
+            "event_data_2": self.get_event_data_2_value(),
             "rfid_status": self.get_rfid_status_value(),
             "hurt_data": {
                 "armor_id": self.current_hurt_armor_id if self.trigger_hurt else 0,

@@ -84,16 +84,16 @@ class FakeLocationPlugin(Plugin):
         ground_pos_msg = GroundRobotPosition()
         ground_pos_msg.header.stamp = self._node.get_clock().now().to_msg()
         ground_pos_msg.header.frame_id = "referee_system"
-        ground_pos_msg.hero_x = self._add_noise(ground_pos_data['hero_x'])
-        ground_pos_msg.hero_y = self._add_noise(ground_pos_data['hero_y'])
-        ground_pos_msg.engineer_x = self._add_noise(ground_pos_data['engineer_x'])
-        ground_pos_msg.engineer_y = self._add_noise(ground_pos_data['engineer_y'])
+        ground_pos_msg.heavyengineer_x = self._add_noise(ground_pos_data['hero_x'])
+        ground_pos_msg.heavyengineer_y = self._add_noise(ground_pos_data['hero_y'])
+        ground_pos_msg.reserved_1 = 0.0
+        ground_pos_msg.reserved_2 = 0.0
         ground_pos_msg.standard_3_x = self._add_noise(ground_pos_data['standard_3_x'])
         ground_pos_msg.standard_3_y = self._add_noise(ground_pos_data['standard_3_y'])
         ground_pos_msg.standard_4_x = self._add_noise(ground_pos_data['standard_4_x'])
         ground_pos_msg.standard_4_y = self._add_noise(ground_pos_data['standard_4_y'])
-        ground_pos_msg.reserved = ground_pos_data['reserved']
-        ground_pos_msg.reserved_2 = ground_pos_data['reserved_2']
+        ground_pos_msg.reserved_3 = 0.0
+        ground_pos_msg.reserved_4 = 0.0
         
         self._publisher_pool.publish(
             f"{topic_prefix}/ground_robot_position", GroundRobotPosition, ground_pos_msg)
