@@ -1,0 +1,23 @@
+{
+  "passed": true,
+  "sensors": {
+    "lidar": 8,
+    "custom": 8,
+    "imu": 496
+  },
+  "last_point_count": 30000,
+  "distance_m": 0.3160220032542871,
+  "upright_cosine": 0.9996619116285921,
+  "start": [
+    -9.500118318928278,
+    -1.8008031409318719,
+    0.012851278605300009
+  ],
+  "end": [
+    -9.184099084283396,
+    -1.8021259694603042,
+    0.012809887999602608
+  ],
+  "log": "/tmp/pb_robot_smoke_jdit5ouq.log",
+  "scope": "installed PB robot: sensor streams and flat-ground chassis movement only"
+}

@@ -1,0 +1,128 @@
+{
+  "passed": true,
+  "physics": "Gazebo 11 ODE",
+  "scope": "vertical contact probes, not wheel traction, navigation or robot tunnel clearance",
+  "collision_sha256": "cb885b4f1326a6b136ec92fad19a0728ae42b62a8718aa1f1d81cad8513ec72d",
+  "log": "/tmp/rm2027_contact_13h9a4io/gazebo.log",
+  "probes": [
+    {
+      "name": "central_end_ramp_-1",
+      "expected_z": 0.1424598055733461,
+      "actual_z": 0.14241748891288825,
+      "error": 4.231666045784177e-05,
+      "passed": true
+    },
+    {
+      "name": "central_end_ramp_1",
+      "expected_z": 0.1424598055733461,
+      "actual_z": 0.14241748891288825,
+      "error": 4.231666045784177e-05,
+      "passed": true
+    },
+    {
+      "name": "red_trapezoid_slope0",
+      "expected_z": 0.04062669585795366,
+      "actual_z": 0.04052208503679988,
+      "error": 0.00010461082115377496,
+      "passed": true
+    },
+    {
+      "name": "red_trapezoid_slope1",
+      "expected_z": -0.0009214256379801618,
+      "actual_z": -0.0010262929705573862,
+      "error": 0.00010486733257722447,
+      "passed": true
+    },
+    {
+      "name": "red_road_side_ramp",
+      "expected_z": 0.016662569917870445,
+      "actual_z": 0.016623656647408818,
+      "error": 3.891327046162685e-05,
+      "passed": true
+    },
+    {
+      "name": "red_road_rough_access",
+      "expected_z": 0.03405578042667934,
+      "actual_z": 0.034018630906860386,
+      "error": 3.714951981895198e-05,
+      "passed": true
+    },
+    {
+      "name": "blue_trapezoid_slope0",
+      "expected_z": 0.04062669585795366,
+      "actual_z": 0.04053822807478333,
+      "error": 8.8467783170329e-05,
+      "passed": true
+    },
+    {
+      "name": "blue_trapezoid_slope1",
+      "expected_z": -0.0009214256379801618,
+      "actual_z": -0.0010262929705573862,
+      "error": 0.00010486733257722447,
+      "passed": true
+    },
+    {
+      "name": "blue_road_side_ramp",
+      "expected_z": 0.016662569917870445,
+      "actual_z": 0.016623656647408818,
+      "error": 3.891327046162685e-05,
+      "passed": true
+    },
+    {
+      "name": "blue_road_rough_access",
+      "expected_z": 0.03405578042667934,
+      "actual_z": 0.03400045534762926,
+      "error": 5.532507905008088e-05,
+      "passed": true
+    },
+    {
+      "name": "red_tunnel_road",
+      "expected_z": 0.07755769023203012,
+      "actual_z": 0.07751161351915667,
+      "error": 4.6076712873446835e-05,
+      "passed": true
+    },
+    {
+      "name": "red_tunnel_near",
+      "expected_z": 0.06407137869425143,
+      "actual_z": 0.06406996728010168,
+      "error": 1.4114141497489907e-06,
+      "passed": true
+    },
+    {
+      "name": "red_tunnel_far",
+      "expected_z": 0.038800278591043805,
+      "actual_z": 0.03880000925189603,
+      "error": 2.693391477764928e-07,
+      "passed": true
+    },
+    {
+      "name": "blue_tunnel_road",
+      "expected_z": 0.07755769023203012,
+      "actual_z": 0.07751161351915667,
+      "error": 4.6076712873446835e-05,
+      "passed": true
+    },
+    {
+      "name": "blue_tunnel_near",
+      "expected_z": 0.06407137869425143,
+      "actual_z": 0.06406996728010168,
+      "error": 1.4114141497489907e-06,
+      "passed": true
+    },
+    {
+      "name": "blue_tunnel_far",
+      "expected_z": 0.038800278591043805,
+      "actual_z": 0.03876695071740531,
+      "error": 3.332787363849454e-05,
+      "passed": true
+    },
+    {
+      "name": "central_midline",
+      "expected_z": 0.37000685584981735,
+      "actual_z": 0.36994500000225017,
+      "error": 6.185584756718265e-05,
+      "passed": true
+    }
+  ]
+}

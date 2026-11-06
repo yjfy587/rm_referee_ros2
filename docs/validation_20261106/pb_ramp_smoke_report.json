@@ -1,0 +1,61 @@
+{
+  "passed": true,
+  "sensors": {
+    "lidar": 217,
+    "custom": 326,
+    "imu": 3247
+  },
+  "last_point_count": 30000,
+  "distance_m": 0.31146112306797563,
+  "upright_cosine": 0.9996619207343383,
+  "start": [
+    -9.500236912026963,
+    -1.8000384901223354,
+    0.012873021672594286
+  ],
+  "end": [
+    -9.188778596759326,
+    -1.801361000390508,
+    0.012829902957460601
+  ],
+  "log": "/tmp/pb_robot_smoke_p8w_4iq4.log",
+  "scope": "PB planar-drive robot, flat motion and four representative ramp ascents; not real traction",
+  "ramp_trials": [
+    {
+      "name": "central_end_ramp_1",
+      "passed": true,
+      "progress_m": 1.3132414147401352,
+      "required_progress_m": 1.304847801772012,
+      "actual_z": 0.2730171029563946,
+      "expected_z": 0.2730199489719338,
+      "upright_cosine": 0.9996583471353165
+    },
+    {
+      "name": "red_trapezoid_slope0",
+      "passed": true,
+      "progress_m": 0.9514177149584748,
+      "required_progress_m": 0.9437928207053412,
+      "actual_z": 0.16766429287116932,
+      "expected_z": 0.16764393086315313,
+      "upright_cosine": 0.9996572906248308
+    },
+    {
+      "name": "red_road_side_ramp",
+      "passed": true,
+      "progress_m": 1.4782222292934686,
+      "required_progress_m": 1.474622198540635,
+      "actual_z": 0.1459494926575123,
+      "expected_z": 0.14592866798967452,
+      "upright_cosine": 0.9996572872050155
+    },
+    {
+      "name": "red_road_rough_access",
+      "passed": true,
+      "progress_m": 1.2440665174834775,
+      "required_progress_m": 1.1799596188294252,
+      "actual_z": 0.1554889261912544,
+      "expected_z": 0.15548027915095708,
+      "upright_cosine": 0.9996574349708974
+    }
+  ]
+}
