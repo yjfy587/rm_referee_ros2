@@ -31,6 +31,7 @@
 #include <rm_referee_msgs/msg/map_command.hpp>
 #include <rm_referee_msgs/srv/tx.hpp>
 
+#include "referee_node/radar_interaction_decoder.hpp"
 #include "referee_node/asio_serial.hpp"
 #include "referee_node/byte_stream_recorder.hpp"
 
@@ -48,6 +49,7 @@ class RefereeNode : public rclcpp::Node {
 
  private:
   void SpawnPublishers();
+  void PublishRadarInteraction(const rm_referee_msgs::msg::RobotInteraction& frame);
   void GetParameters();
   void SerialInit(std::string tty_device, std::unique_ptr<asio_serial::Serial>& serial, size_t baudrate = 115200);
   template <rm::device::RefereeRevision revision>
@@ -113,6 +115,11 @@ class RefereeNode : public rclcpp::Node {
   rclcpp::Publisher<rm_referee_msgs::msg::CustomControl>::SharedPtr custom_control_pub_{nullptr};
   rclcpp::Publisher<rm_referee_msgs::msg::MapCommand>::SharedPtr map_command_pub_{nullptr};
   rclcpp::Publisher<rm_referee_msgs::msg::RobotInteraction>::SharedPtr robot_interaction_pub_{nullptr};
+  rclcpp::Publisher<rm_referee_msgs::msg::EnemyRobotPosition>::SharedPtr enemy_robot_position_pub_;
+  rclcpp::Publisher<rm_referee_msgs::msg::EnemyRobotHP>::SharedPtr enemy_robot_hp_pub_;
+  rclcpp::Publisher<rm_referee_msgs::msg::EnemyRobotProjectileAllowance>::SharedPtr enemy_robot_projectile_allowance_pub_;
+  rclcpp::Publisher<rm_referee_msgs::msg::EnemyGoldCoinRFID>::SharedPtr enemy_gold_coin_rfid_pub_;
+  rclcpp::Publisher<rm_referee_msgs::msg::EnemyRobotBuff>::SharedPtr enemy_robot_buff_pub_;
   /** </Publishers> **/
 
   /** <msgs> **/

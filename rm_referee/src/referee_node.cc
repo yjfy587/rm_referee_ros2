@@ -228,7 +228,35 @@ void RefereeNode::SpawnPublishers() {
       rclcpp::SensorDataQoS());
   robot_interaction_pub_ = create_publisher<rm_referee_msgs::msg::RobotInteraction>(
       "/rm_referee/robot_interaction", rclcpp::SensorDataQoS());
+  enemy_robot_position_pub_ = create_publisher<rm_referee_msgs::msg::EnemyRobotPosition>(
+      "/rm_referee/enemy_robot_position", rclcpp::SensorDataQoS());
+  enemy_robot_hp_pub_ = create_publisher<rm_referee_msgs::msg::EnemyRobotHP>(
+      "/rm_referee/enemy_robot_hp", rclcpp::SensorDataQoS());
+  enemy_robot_projectile_allowance_pub_ = create_publisher<rm_referee_msgs::msg::EnemyRobotProjectileAllowance>(
+      "/rm_referee/enemy_robot_projectile_allowance", rclcpp::SensorDataQoS());
+  enemy_gold_coin_rfid_pub_ = create_publisher<rm_referee_msgs::msg::EnemyGoldCoinRFID>(
+      "/rm_referee/enemy_gold_coin_rfid", rclcpp::SensorDataQoS());
+  enemy_robot_buff_pub_ = create_publisher<rm_referee_msgs::msg::EnemyRobotBuff>(
+      "/rm_referee/enemy_robot_buff", rclcpp::SensorDataQoS());
   RCLCPP_INFO(get_logger(), "Publishers spawned");
+}
+
+void RefereeNode::PublishRadarInteraction(const rm_referee_msgs::msg::RobotInteraction& frame) {
+  const auto decoded = referee_node::radar::Decode(frame, local_robot_id_);
+  if (!decoded) {
+    if (frame.data_cmd_id >= referee_node::radar::kEnemyRobotPosition &&
+        frame.data_cmd_id <= referee_node::radar::kAllRadarInfo) {
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
+          "Rejected radar subcmd=0x%04x sender=%u receiver=%u bytes=%zu (source/length/value)",
+          frame.data_cmd_id, frame.sender_id, frame.receiver_id, frame.payload.size());
+    }
+    return;
+  }
+  if (decoded->position) enemy_robot_position_pub_->publish(*decoded->position);
+  if (decoded->hp) enemy_robot_hp_pub_->publish(*decoded->hp);
+  if (decoded->projectile) enemy_robot_projectile_allowance_pub_->publish(*decoded->projectile);
+  if (decoded->gold_rfid) enemy_gold_coin_rfid_pub_->publish(*decoded->gold_rfid);
+  if (decoded->buff) enemy_robot_buff_pub_->publish(*decoded->buff);
 }
 
 void RefereeNode::GetParameters() {
@@ -498,6 +526,7 @@ void RefereeNode::PublishMsg(uint16_t cmd_id, const rm::device::RefereeProtocol<
       message.seq = seq;
       message.payload.assign(frame.user_data, frame.user_data + payload_length - 6);
       robot_interaction_pub_->publish(message);
+      PublishRadarInteraction(message);
       break;
     }
     case CmdEnum::kMapCommand: {

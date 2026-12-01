@@ -16,6 +16,7 @@ add_subdirectory(libs)
 # 创建 referee_node 组件库
 ament_auto_add_library(referee_node_component SHARED
   src/referee_node.cc
+  src/radar_interaction_decoder.cc
   src/byte_stream_recorder.cc
 )
 target_link_libraries(referee_node_component ${PROJECT_NAME}_third_party ${Boost_LIBRARIES})
